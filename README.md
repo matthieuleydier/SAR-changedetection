@@ -37,3 +37,16 @@ carte fournie. Avec deux images seules, seule l'amplitude est testée.
 * GLRT sur matrices de covariance (loi de Wishart), surtout en polarimétrie.
 * Test omnibus et dispersion d'amplitude sur une pile temporelle longue.
 * Référence de cohérence estimée sur plusieurs paires (saisonnalité, météo).
+
+## Données réelles
+
+```python
+from sar_change import load_complex_stack, effective_looks, detect_changes
+
+stack = load_complex_stack("scene.npy", time_axis=0)    # (T, H, W) complexe
+looks = effective_looks(stack[0, r0:r1, c0:c1], window=7)  # zone homogène
+result = detect_changes(stack[1], stack[2], s_prev=stack[0], looks=looks)
+```
+
+`effective_looks` corrige l'hypothèse de pixels indépendants : sur de vrais SLC
+le résultat est inférieur à `window²`, et les seuils en dépendent.

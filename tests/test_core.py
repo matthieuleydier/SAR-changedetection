@@ -110,3 +110,52 @@ def test_closure_zero_without_multilook():
     """La fermeture d'un pixel isolé est identiquement nulle."""
     sc = make_scene()
     np.testing.assert_allclose(closure_phase(sc.s_prev, sc.s0, sc.s1, window=1), 0, atol=1e-12)
+
+
+def _speckle(seed, shape, sigma=0.0):
+    """Speckle gaussien complexe, éventuellement corrélé spatialement."""
+    from scipy import ndimage
+    rng = np.random.default_rng(seed)
+    z = rng.standard_normal(shape) + 1j * rng.standard_normal(shape)
+    if sigma:
+        z = ndimage.gaussian_filter(z.real, sigma) + 1j * ndimage.gaussian_filter(z.imag, sigma)
+    return z
+
+
+def test_effective_looks_independent_speckle():
+    """Speckle indépendant : looks effectifs proches de window²."""
+    from sar_change import effective_looks
+    assert effective_looks(_speckle(0, (240, 240)), window=7) == pytest.approx(49, rel=0.15)
+
+
+def test_effective_looks_correlated_speckle_is_lower():
+    """Speckle corrélé : bien moins de looks effectifs que window²."""
+    from sar_change import effective_looks
+    assert effective_looks(_speckle(0, (240, 240), sigma=1.0), window=7) < 0.5 * 49
+
+
+def test_effective_looks_heterogeneous_is_conservative():
+    """Une scène hétérogène donne moins de looks qu'une scène homogène."""
+    from sar_change import effective_looks
+    s = _speckle(0, (240, 240))
+    t = s.copy()
+    t[:, 120:] *= 4
+    assert effective_looks(t, window=7) < effective_looks(s, window=7)
+
+
+@pytest.mark.parametrize("image", [np.ones((32, 32), dtype=complex),
+                                   np.full((32, 32), np.nan, dtype=complex),
+                                   np.empty((0, 0), dtype=complex)])
+def test_effective_looks_degenerate_inputs(image):
+    """Variance nulle, aucune donnée ou image vide : erreur explicite."""
+    from sar_change import effective_looks
+    with pytest.raises(ValueError):
+        effective_looks(image, window=7)
+
+
+def test_complex64_input_supported():
+    """Les SLC en complex64 (cas réel) passent par toute la chaîne."""
+    sc = make_scene()
+    r = detect_changes(sc.s0.astype(np.complex64), sc.s1.astype(np.complex64),
+                       s_prev=sc.s_prev.astype(np.complex64))
+    assert r.candidates[sc.truth["vehicule"]].mean() > 0.9

@@ -156,6 +156,47 @@ def coherence_floor(looks: float, pfa: float = 0.05) -> float:
     return float(np.sqrt(1.0 - pfa ** (1.0 / (looks - 1.0))))
 
 
+def effective_looks(s: ComplexArray, window: int = 7) -> float:
+    """Estime le nombre de looks effectifs d'une moyenne glissante.
+
+    Pour une intensité multilookée de L looks, variance / moyenne² = 1 / L.
+    On mesure ce rapport sur les moyennes de fenêtres complètes. Sur des SLC
+    réels, les pixels voisins sont corrélés : le résultat est inférieur à
+    window², et c'est lui qu'il faut passer en `looks` à
+    :func:`detect_changes`.
+
+    À appeler sur une zone **homogène** (même type de sol, même puissance) :
+    toute hétérogénéité gonfle la variance et donne un résultat trop faible,
+    donc des seuils prudents.
+
+    Parameters
+    ----------
+    s : image SLC complexe 2-D.
+    window : côté impair de la fenêtre.
+
+    Returns
+    -------
+    Nombre de looks effectifs (flottant positif).
+
+    Raises
+    ------
+    TypeError, ValueError : voir les règles de validation des entrées.
+    ValueError : moins de 30 fenêtres complètes sans trou, ou variance nulle
+        (image constante).
+    """
+    _check_images(window, s)
+    valid = _valid(s)
+    intensity = np.abs(np.where(valid, s, 0)) ** 2
+    means = _window_mean(intensity, valid, window, min_valid_fraction=1.0)
+    means = means[np.isfinite(means)]
+    if means.size < 30:
+        raise ValueError("moins de 30 fenêtres complètes sans donnée manquante")
+    mean, variance = means.mean(), means.var()
+    if variance <= 1e-12 * mean ** 2:
+        raise ValueError("variance nulle : image constante ?")
+    return float(mean ** 2 / variance)
+
+
 def amplitude_change_test(s0: ComplexArray, s1: ComplexArray, window: int,
                           looks: float) -> tuple[FloatArray, FloatArray]:
     """Teste l'égalité des intensités moyennes locales.
